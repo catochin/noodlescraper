@@ -1,9 +1,22 @@
-#!/usr/bin/env python3
-"""
-Startup script for NoodleScraper FastAPI application
-"""
+"""Startup script for NoodleScraper FastAPI application."""
+
+from __future__ import annotations
 
 import uvicorn
 
+from noodlescraper.config import load_settings
+
+
+def main() -> None:
+    settings = load_settings()
+    uvicorn.run(
+        "noodlescraper.app:app",
+        host=settings.host,
+        port=settings.port,
+        reload=settings.reload,
+        log_level="info",
+    )
+
+
 if __name__ == "__main__":
-    uvicorn.run("app:app", host="0.0.0.0", port=6969, reload=True, log_level="info")
+    main()
