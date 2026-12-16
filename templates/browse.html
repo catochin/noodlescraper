@@ -1,22 +1,33 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, chip, video_card, pagination, status_panel with context %}
 
-{% block title %}{{ data.page_title or 'Browse' }} - NoodleScraper{% endblock %}
+{% block title %}{{ data.page_title or 'Browse' }} — NoodleScraper{% endblock %}
 
 {% block content %}
 <div class="page-wrap">
   <div class="sec-head">
-    <h1>
-      <i data-lucide="flame"></i>{{ data.page_title or path }}
-    </h1>
+    <h1>{{ icon('flame') }}{{ data.page_title or path }}</h1>
     <div class="head-controls">
-      <a class="pill {{ 'active' if browse_source == 'studentki' else '' }}" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos') }}">
+      <a
+        class="pill{{ ' active' if browse_source == 'studentki' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos') }}"
+        {% if browse_source == 'studentki' %}aria-current="page"{% endif %}
+      >
         Sex-Studentki
       </a>
-      <a class="pill {{ 'active' if browse_source == 'porno365' else '' }}" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/') }}">
+      <a
+        class="pill{{ ' active' if browse_source == 'porno365' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='porno365', path='/') }}"
+        {% if browse_source == 'porno365' %}aria-current="page"{% endif %}
+      >
         Porno365
       </a>
       {% for s in data.sort_links %}
-        <a class="pill {{ 'active' if s.selected else '' }}" href="{{ url_for_with_params(request, 'browse', source=browse_source, path=s.path, f=s.f) }}">
+        <a
+          class="pill{{ ' active' if s.selected else '' }}"
+          href="{{ url_for_with_params(request, 'browse', source=browse_source, path=s.path, f=s.f) }}"
+          {% if s.selected %}aria-current="page"{% endif %}
+        >
           {{ s.label }}
         </a>
       {% endfor %}
@@ -25,40 +36,46 @@
   </div>
 
   {% if data.filters %}
-    <div class="filter-strip">
+    <div class="filter-strip" role="group" aria-label="Category and tag filters">
       {% for flt in data.filters[:28] %}
         {% if flt.is_category %}
-          <span class="chip active"><i data-lucide="folder"></i>{{ flt.label }}</span>
+          {{ chip(None, flt.label, icon_name='folder', active=True) }}
         {% else %}
-          <a class="chip {{ 'active' if flt.selected else '' }}" href="{{ url_for_with_params(request, 'browse', source=browse_source, path=flt.path or path, f=flt.f) }}">
-            {% if flt.selected %}&times; {% else %}+ {% endif %}{{ flt.label }}
-            {% if flt.count %}<span class="chip-count">{{ flt.count }}</span>{% endif %}
-          </a>
+          {{ chip(
+            url_for_with_params(request, 'browse', source=browse_source, path=flt.path or path, f=flt.f),
+            flt.label,
+            count=flt.count,
+            active=flt.selected,
+            toggleable=True
+          ) }}
         {% endif %}
       {% endfor %}
     </div>
   {% endif %}
 
   {% if data.error %}
-    <div class="status-panel">
-      <h1>Error</h1>
-      <p>{{ data.error }}. Check mirror status or try refreshing mirrors.</p>
-      <a class="btn-red" href="{{ url_for('mirrors_page') }}">Check Mirrors</a>
-    </div>
+    {{ status_panel(
+      title='Browse unavailable',
+      message=data.error ~ ' — check mirror status or refresh mirrors.',
+      cta_href=url_for('mirrors_page'),
+      cta_label='Check mirrors',
+      heading_level='h2',
+      role='alert'
+    ) }}
   {% elif data.models_grid %}
     <div class="models-grid">
       {% for m in data.models_grid %}
         <a class="model-card" href="{{ url_for_with_params(request, 'browse', source='porno365', path=m.path) }}">
           <div class="m-thumb">
             {% if m.image %}
-              <img src="{{ m.image }}" alt="{{ m.name }}" loading="lazy" />
+              <img src="{{ m.image }}" alt="" loading="lazy" />
             {% else %}
-              <div class="thumb-empty">No Photo</div>
+              <div class="thumb-empty">No photo</div>
             {% endif %}
             {% if m.count %}<span class="dur">{{ m.count }}</span>{% endif %}
           </div>
           <div class="m-meta">
-            <div class="m-name">{{ m.name }}</div>
+            <h2 class="m-name">{{ m.name }}</h2>
             {% if m.eng_name %}<div class="m-sub">{{ m.eng_name }}</div>{% endif %}
           </div>
         </a>
@@ -67,50 +84,28 @@
   {% elif data.videos %}
     <div class="grid">
       {% for video in data.videos %}
-        <a href="{{ url_for('video_detail_source', source=browse_source, video_id=video.id) }}" class="card">
-          <div class="thumb">
-            {% if video.image %}
-              <img src="{{ video.image }}" alt="{{ video.title }}" loading="lazy" />
-            {% else %}
-              <div class="thumb-empty">No Preview</div>
-            {% endif %}
-            <span class="src-badge {{ browse_source }}">{{ 'Porno365' if browse_source == 'porno365' else 'Studentki' }}</span>
-            {% if video.views %}<span class="views-pill">{{ video.views }}</span>{% endif %}
-            {% if video.duration_text %}<span class="dur">{{ video.duration_text }}</span>{% endif %}
-          </div>
-          <div class="meta">
-            <div class="ch-ico">{{ 'P' if browse_source == 'porno365' else 'S' }}</div>
-            <div class="info">
-              <h3>{{ video.title }}</h3>
-              {% if video.models %}
-                <div class="sub-meta">{{ video.models | join(', ') }}</div>
-              {% elif video.rating %}
-                <div class="sub-meta">Rating: {{ video.rating }}</div>
-              {% endif %}
-            </div>
-          </div>
-        </a>
+        {{ video_card(video, source=browse_source, heading_level='h2') }}
       {% endfor %}
     </div>
   {% else %}
-    <div class="status-panel">
-      <p>No videos found in this category/filter.</p>
-      <a class="btn-red" href="{{ url_for_with_params(request, 'browse', source=browse_source, path='/' if browse_source == 'porno365' else '/videos') }}">Reset</a>
-    </div>
+    {{ status_panel(
+      title='No matching videos',
+      message='No videos found for this category or filter combination.',
+      cta_href=url_for_with_params(request, 'browse', source=browse_source, path='/' if browse_source == 'porno365' else '/videos'),
+      cta_label='Clear all filters',
+      heading_level='h2'
+    ) }}
   {% endif %}
 
   {% if data.videos or data.models_grid %}
-    <nav class="pagination" aria-label="Pagination">
-      {% if page > 1 %}
-        <a href="{{ url_for_with_params(request, 'browse', source=browse_source, path=path, f=f, page=page-1) }}" class="page-link">Previous</a>
-      {% endif %}
-
-      <span class="page-link active">{{ page }}</span>
-
-      {% if data.has_next %}
-        <a href="{{ url_for_with_params(request, 'browse', source=browse_source, path=path, f=f, page=page+1) }}" class="page-link">Next</a>
-      {% endif %}
-    </nav>
+    {{ pagination(
+      request,
+      'browse',
+      page,
+      data.has_next,
+      {'source': browse_source, 'path': path, 'f': f},
+      max_page=(data.max_page if data.max_page is defined and data.max_page else None)
+    ) }}
   {% endif %}
 </div>
 {% endblock %}

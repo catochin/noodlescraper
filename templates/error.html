@@ -1,13 +1,17 @@
 {% extends "base.html" %}
+{% from "_macros.html" import status_panel with context %}
 
-{% block title %}Error - NoodleScraper{% endblock %}
+{% block title %}{{ status_code or 'Error' }} — NoodleScraper{% endblock %}
 
 {% block content %}
 <div class="page-wrap">
-  <div class="status-panel">
-    <h1>404</h1>
-    <p>{{ error }}</p>
-    <a href="{{ url_for('index') }}" class="btn-red">Back to Home</a>
-  </div>
+  {{ status_panel(
+    title=(status_code|string if status_code is defined and status_code else 'Error'),
+    message=(error if error is defined and error else 'Something went wrong — the requested page could not be loaded.'),
+    cta_href=url_for('index'),
+    cta_label='Back to home',
+    heading_level='h1',
+    role='alert'
+  ) }}
 </div>
 {% endblock %}

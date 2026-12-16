@@ -1,0 +1,131 @@
+{% macro icon(name, cls='') -%}
+<i data-lucide="{{ name }}"{% if cls %} class="{{ cls }}"{% endif %} aria-hidden="true"></i>
+{%- endmacro %}
+
+{% macro status_dot(state='live') -%}
+<span class="dot-{{ state }}" aria-hidden="true"></span>
+{%- endmacro %}
+
+{% macro source_label(source) -%}
+{%- if source == 'noodle' -%}Noodle
+{%- elif source == 'porno365' -%}Porno365
+{%- else -%}Studentki
+{%- endif -%}
+{%- endmacro %}
+
+{% macro source_badge(source) -%}
+{%- set src = source or 'studentki' -%}
+<span class="src-badge {{ src }}">{{ source_label(src) }}</span>
+{%- endmacro %}
+
+{% macro source_initial(source) -%}
+{%- set src = source or 'studentki' -%}
+<span class="ch-ico {{ src }}" aria-hidden="true">{% if src == 'noodle' %}N{% elif src == 'porno365' %}P{% else %}S{% endif %}</span>
+{%- endmacro %}
+
+{% macro video_card(video, source=None, heading_level='h3') -%}
+{%- set src = source or video.source or 'studentki' -%}
+<a href="{{ url_for('video_detail_source', source=src, video_id=video.id) }}" class="card">
+  <div class="thumb">
+    {% if video.image %}
+      <img src="{{ video.image }}" alt="" loading="lazy" />
+    {% else %}
+      <div class="thumb-empty">No preview</div>
+    {% endif %}
+    {{ source_badge(src) }}
+    {% if video.views %}<span class="views-tag">{{ video.views }}</span>{% endif %}
+    {% if video.duration_text %}<span class="dur">{{ video.duration_text }}</span>{% endif %}
+  </div>
+  <div class="meta">
+    {{ source_initial(src) }}
+    <div class="info">
+      <{{ heading_level }}>{{ video.title }}</{{ heading_level }}>
+      {% if video.models %}
+        <div class="sub-meta">{{ video.models | join(', ') }}</div>
+      {% elif video.rating %}
+        <div class="sub-meta">Rating: {{ video.rating }}</div>
+      {% endif %}
+    </div>
+  </div>
+</a>
+{%- endmacro %}
+
+{% macro pagination(request, endpoint, page, has_next, params, max_page=None) -%}
+{%- set start_p = 1 if page - 2 < 1 else page - 2 -%}
+{%- if max_page -%}
+  {%- set end_p = max_page if page + 2 > max_page else page + 2 -%}
+{%- elif has_next -%}
+  {%- set end_p = page + 2 -%}
+{%- else -%}
+  {%- set end_p = page -%}
+{%- endif -%}
+<nav class="pagination" aria-label="Pagination">
+  {% if page > 1 %}
+    <a href="{{ url_for_with_params(request, endpoint, page=page - 1, **params) }}" class="page-link">Previous</a>
+  {% endif %}
+
+  {% for p in range(start_p, end_p + 1) %}
+    {% if p == page %}
+      <span class="page-link active" aria-current="page">{{ p }}</span>
+    {% else %}
+      <a href="{{ url_for_with_params(request, endpoint, page=p, **params) }}" class="page-link">{{ p }}</a>
+    {% endif %}
+  {% endfor %}
+
+  {% if has_next %}
+    <a href="{{ url_for_with_params(request, endpoint, page=page + 1, **params) }}" class="page-link">Next</a>
+  {% endif %}
+</nav>
+{%- endmacro %}
+
+{% macro chip(href, label, icon_name=None, count=None, active=False, toggleable=False) -%}
+{%- if href -%}
+<a
+  class="chip{{ ' active' if active else '' }}"
+  href="{{ href }}"
+  {% if toggleable and active %}aria-current="true"{% elif active %}aria-current="page"{% endif %}
+>
+  {% if toggleable %}
+    <span aria-hidden="true">{% if active %}&times;{% else %}+{% endif %}</span>
+  {% elif icon_name %}
+    {{ icon(icon_name) }}
+  {% endif %}
+  <span>{{ label }}</span>
+  {% if toggleable and active %}<span class="sr-only"> (active filter, click to remove)</span>{% endif %}
+  {% if count %}<span class="chip-count">{{ count }}</span>{% endif %}
+</a>
+{%- else -%}
+<span class="chip{{ ' active' if active else '' }}">
+  {% if icon_name %}{{ icon(icon_name) }}{% endif %}
+  <span>{{ label }}</span>
+  {% if count %}<span class="chip-count">{{ count }}</span>{% endif %}
+</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro status_panel(title, message, cta_href='/', cta_label='Back to home', heading_level='h2', role=None) -%}
+<div class="status-panel"{% if role %} role="{{ role }}"{% endif %}>
+  {% if title %}<{{ heading_level }}>{{ title }}</{{ heading_level }}>{% endif %}
+  <p>{{ message }}</p>
+  {% if cta_href and cta_label %}
+    <a class="btn btn-primary" href="{{ cta_href }}">{{ cta_label }}</a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro alert_banner(label, message, variant='warning', role='status') -%}
+{%- set icon_map = {'warning': 'triangle-alert', 'error': 'circle-alert', 'success': 'circle-check', 'info': 'info'} -%}
+<div class="alert-banner {{ variant }}" role="{{ role }}">
+  <div class="alert-banner-content">
+    {{ icon(icon_map.get(variant, 'triangle-alert')) }}
+    <div>
+      {% if label %}<strong>{{ label }}:</strong> {% endif %}{{ message }}
+    </div>
+  </div>
+  {% if caller is defined %}
+    <div class="alert-banner-actions">
+      {{ caller() }}
+    </div>
+  {% endif %}
+</div>
+{%- endmacro %}

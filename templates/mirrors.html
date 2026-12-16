@@ -1,121 +1,220 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, status_dot, alert_banner with context %}
 
-{% block title %}Mirrors &amp; Latency - NoodleScraper{% endblock %}
+{% block title %}Mirrors &amp; Latency — NoodleScraper{% endblock %}
 
 {% block content %}
 <div class="page-wrap">
   <div class="sec-head">
-    <h1><i data-lucide="globe"></i>Mirrors &amp; Latency</h1>
+    <h1>{{ icon('globe') }}Mirrors &amp; latency</h1>
     <div class="head-controls">
-      <button id="refresh-mirrors-btn" type="button" class="btn-red">
-        <i data-lucide="refresh-cw"></i>Re-scan All via Bing
+      <button id="refresh-mirrors-btn" type="button" class="btn btn-primary">
+        <span class="btn-spinner" aria-hidden="true"></span>
+        {{ icon('refresh-cw') }}
+        <span data-btn-label>Re-scan mirrors</span>
       </button>
     </div>
   </div>
 
-  {% if studentki_snap.last_error %}
-    <div class="warn-banner"><strong>Sex-Studentki:</strong> {{ studentki_snap.last_error }}</div>
-  {% endif %}
-  {% if porno365_snap.last_error %}
-    <div class="warn-banner"><strong>Porno365:</strong> {{ porno365_snap.last_error }}</div>
-  {% endif %}
+  {% for snap in [studentki_snap, porno365_snap] %}
+    {% if snap.failover_active %}
+      {% call alert_banner(
+        snap.site ~ ' failover active',
+        (snap.failover_reason or 'Pinned mirror is unreachable; serving via fallback origin ' ~ snap.best_origin ~ '.'),
+        variant='warning',
+        role='status'
+      ) %}
+        <button type="button" class="btn btn-secondary btn-sm" data-auto-source="{{ snap.source }}">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span data-btn-label>Reset to Auto</span>
+        </button>
+      {% endcall %}
+    {% endif %}
+    {% if snap.last_error %}
+      {{ alert_banner(snap.site, snap.last_error, variant='error', role='alert') }}
+    {% endif %}
+  {% endfor %}
 
-  <div class="mirror-table-wrap" style="margin-bottom: 28px;">
-    <table class="mirror-table">
-      <thead>
-        <tr>
-          <th>Aggregator</th>
-          <th>Active Origin</th>
-          <th>Discovery</th>
-          <th>Status</th>
-          <th>Mode</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><strong>NoodleMagazine</strong></td>
-          <td>{{ noodle_ping.origin }}</td>
-          <td>direct</td>
-          <td>
-            <span class="{{ 'dot-live' if noodle_ping.alive else 'dot-dead' }}" style="display:inline-block;margin-right:6px;"></span>
-            {{ 'Online' if noodle_ping.alive else 'Offline' }} ({{ noodle_ping.latency_ms }} ms)
-          </td>
-          <td>Direct TLS</td>
-        </tr>
-        <tr>
-          <td><strong>Sex-Studentki</strong></td>
-          <td>{{ studentki_snap.best_origin }}</td>
-          <td>{{ studentki_snap.discovery_source }}</td>
-          <td>
-            <span class="{{ 'dot-live' if studentki_snap.alive_count > 0 else 'dot-dead' }}" style="display:inline-block;margin-right:6px;"></span>
-            {{ studentki_snap.alive_count }}/{{ studentki_snap.total_count }} alive
-            {% if studentki_snap.refreshing %}<span class="page-badge" style="margin-left:6px;">Scanning...</span>{% endif %}
-          </td>
-          <td>HTTPS + Live API test</td>
-        </tr>
-        <tr>
-          <td><strong>Porno365</strong></td>
-          <td>{{ porno365_snap.best_origin }}</td>
-          <td>{{ porno365_snap.discovery_source }}</td>
-          <td>
-            <span class="{{ 'dot-live' if porno365_snap.alive_count > 0 else 'dot-dead' }}" style="display:inline-block;margin-right:6px;"></span>
-            {{ porno365_snap.alive_count }}/{{ porno365_snap.total_count }} alive
-            {% if porno365_snap.refreshing %}<span class="page-badge" style="margin-left:6px;">Scanning...</span>{% endif %}
-          </td>
-          <td>SSL-bypass + redirect + Live API test</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <section class="mirrors-summary-grid" aria-label="Aggregator summary">
+    <article class="mirror-summary-card{{ ' is-offline' if not noodle_ping.alive else '' }}">
+      <div class="mirror-summary-head">
+        <h2 class="mirror-summary-title">NoodleMagazine</h2>
+        <span class="mirror-badge auto">Fixed</span>
+      </div>
+      <div class="mirror-summary-origin">{{ noodle_ping.origin }}</div>
+      <div class="mirror-summary-meta">
+        <span class="mirror-state-cell">
+          {{ status_dot('live' if noodle_ping.alive else 'dead') }}
+          <span>{{ 'Online' if noodle_ping.alive else 'Offline' }}</span>
+        </span>
+        <span class="num">{{ noodle_ping.latency_ms|round|int }} ms</span>
+      </div>
+      <div class="mirror-summary-foot">
+        <span>Discovery: direct</span>
+        <span>Direct TLS</span>
+      </div>
+    </article>
 
-  {% for title_lbl, snap in [('Sex-Studentki Discovered Mirrors', studentki_snap), ('Porno365 Discovered Mirrors', porno365_snap)] %}
-    <div class="sec-head">
-      <h2><i data-lucide="activity"></i>{{ title_lbl }}</h2>
-    </div>
-    <div class="mirror-table-wrap" style="margin-bottom: 28px;">
-      <table class="mirror-table">
-        <thead>
-          <tr>
-            <th>Domain</th>
-            <th>Resolved Origin</th>
-            <th>State</th>
-            <th>API Test</th>
-            <th>HTTP</th>
-            <th>Ping</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for m in snap.mirrors %}
-            <tr>
-              <td>
-                <strong>{{ m.domain }}</strong>
-                {% if m.origin == snap.best_origin and m.alive %}
-                  <span class="page-badge" style="margin-left:8px;color:#22c55e;">ACTIVE</span>
-                {% endif %}
-              </td>
-              <td>{{ m.origin }}</td>
-              <td>
-                <span class="{{ 'dot-live' if m.alive else 'dot-dead' }}" style="display:inline-block;margin-right:6px;"></span>
-                {{ 'Alive' if m.alive else (m.error or 'Dead') }}
-              </td>
-              <td>
-                {% if m.api_verified %}
-                  <span style="color:#22c55e;font-weight:600;">PASSED</span>
-                {% else %}
-                  <span style="color:var(--muted);">-</span>
-                {% endif %}
-              </td>
-              <td>{{ m.status or '-' }}</td>
-              <td><strong>{{ m.latency_ms }} ms</strong></td>
-            </tr>
+    {% for snap, mode_desc in [
+      (studentki_snap, 'HTTPS + live API test'),
+      (porno365_snap, 'Redirect + live API test')
+    ] %}
+      {% set active_entry = (snap.mirrors | selectattr('origin', 'equalto', snap.best_origin) | list | first) %}
+      <article class="mirror-summary-card{{ ' is-failover' if snap.failover_active else (' is-offline' if snap.alive_count == 0 else '') }}">
+        <div class="mirror-summary-head">
+          <h2 class="mirror-summary-title">{{ snap.site }}</h2>
+          {% if snap.failover_active %}
+            <span class="mirror-badge failover">Failover</span>
+          {% elif snap.selection_mode == 'manual' %}
+            <span class="mirror-badge pinned">Pinned</span>
           {% else %}
+            <span class="mirror-badge auto">Auto</span>
+          {% endif %}
+        </div>
+        <div class="mirror-summary-origin">{{ snap.best_origin }}</div>
+        <div class="mirror-summary-meta">
+          <span class="mirror-state-cell">
+            {{ status_dot('warn' if snap.failover_active else ('live' if snap.alive_count > 0 else 'dead')) }}
+            <span>{{ snap.alive_count }}/{{ snap.total_count }} alive</span>
+          </span>
+          <span class="num">
+            {% if active_entry and active_entry.alive and active_entry.latency_ms is not none %}
+              {{ active_entry.latency_ms|round|int }} ms
+            {% else %}
+              &mdash;
+            {% endif %}
+          </span>
+        </div>
+        <div class="mirror-summary-foot">
+          <span>Discovery: {{ snap.discovery_source }}</span>
+          {% if snap.refreshing %}
+            <span class="mirror-badge auto">Scanning…</span>
+          {% else %}
+            <span>{{ mode_desc }}</span>
+          {% endif %}
+        </div>
+      </article>
+    {% endfor %}
+  </section>
+
+  {% for snap in [studentki_snap, porno365_snap] %}
+    <section class="section-block" aria-labelledby="sec-mirrors-{{ snap.source }}">
+      <div class="sec-head">
+        <h2 id="sec-mirrors-{{ snap.source }}">{{ icon('activity') }}{{ snap.site }} mirrors</h2>
+        <div class="head-controls">
+          {% if snap.selection_mode == 'manual' %}
+            <button type="button" class="btn btn-secondary btn-sm" data-auto-source="{{ snap.source }}">
+              <span class="btn-spinner" aria-hidden="true"></span>
+              {{ icon('zap') }}
+              <span data-btn-label>Auto (Fastest)</span>
+            </button>
+          {% else %}
+            <span class="page-badge">Mode: Auto</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="mirror-table-wrap">
+        <table class="mirror-table">
+          <caption>{{ snap.site }} discovered mirrors &mdash; {{ snap.alive_count }} of {{ snap.total_count }} reachable</caption>
+          <thead>
             <tr>
-              <td colspan="6" style="color: var(--muted);">Background scan in progress...</td>
+              <th scope="col">Domain</th>
+              <th scope="col">Resolved origin</th>
+              <th scope="col">State</th>
+              <th scope="col">API test</th>
+              <th scope="col" class="num">HTTP</th>
+              <th scope="col" class="num">Latency</th>
+              <th scope="col" class="num">Selection</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {% for m in snap.mirrors %}
+              {% set is_active = (m.is_active if m.is_active is defined else (m.origin == snap.best_origin)) and m.alive %}
+              {% set is_pinned = snap.selection_mode == 'manual' and (m.is_selected if m.is_selected is defined else (m.origin == snap.selected_url)) %}
+              {% set lat_class = 'fast' if m.latency_ms <= 400 else ('medium' if m.latency_ms <= 1200 else 'slow') %}
+              <tr class="{{ 'is-active-row' if is_active else ('is-dead-row' if not m.alive else '') }}">
+                <th scope="row">
+                  <div class="mirror-domain-cell">
+                    <span class="mirror-domain">{{ m.domain }}</span>
+                    {% if is_pinned %}
+                      <span class="mirror-badge pinned">Pinned</span>
+                    {% elif is_active %}
+                      <span class="mirror-badge online">Active</span>
+                    {% endif %}
+                    {% if m.is_fastest is defined and m.is_fastest and m.alive %}
+                      <span class="mirror-badge fastest">Fastest</span>
+                    {% endif %}
+                  </div>
+                </th>
+                <td><span class="mirror-origin">{{ m.origin }}</span></td>
+                <td>
+                  <span class="mirror-state-cell">
+                    {{ status_dot('live' if m.alive else 'dead') }}
+                    <span>{{ 'Alive' if m.alive else (m.error or 'Dead') }}</span>
+                  </span>
+                </td>
+                <td>
+                  {% if m.api_verified %}
+                    <span class="mirror-badge online">Passed</span>
+                  {% else %}
+                    <span class="mirror-origin">&mdash;</span>
+                  {% endif %}
+                </td>
+                <td class="num">{{ m.status or '—' }}</td>
+                <td class="num">
+                  {% if m.alive and m.latency_ms is not none %}
+                    <div class="latency-cell">
+                      <span class="latency-bar" aria-hidden="true">
+                        <span class="latency-bar-fill {{ lat_class }}"></span>
+                      </span>
+                      <span class="latency-value">{{ m.latency_ms|round|int }} ms</span>
+                    </div>
+                  {% else %}
+                    <span class="mirror-origin">&mdash;</span>
+                  {% endif %}
+                </td>
+                <td class="num">
+                  <div class="mirror-actions">
+                    {% if not snap.has_multiple_mirrors %}
+                      <span class="mirror-badge">Single mirror</span>
+                    {% elif not m.alive %}
+                      <span class="mirror-badge offline">Unavailable</span>
+                    {% elif is_pinned %}
+                      <span class="mirror-badge pinned">Pinned</span>
+                    {% elif is_active %}
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-select-source="{{ snap.source }}"
+                        data-select-url="{{ m.origin }}"
+                      >
+                        <span class="btn-spinner" aria-hidden="true"></span>
+                        <span data-btn-label>Pin</span>
+                      </button>
+                    {% else %}
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm"
+                        data-select-source="{{ snap.source }}"
+                        data-select-url="{{ m.origin }}"
+                      >
+                        <span class="btn-spinner" aria-hidden="true"></span>
+                        <span data-btn-label>Use mirror</span>
+                      </button>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="7" class="mirror-origin">Background mirror scan in progress…</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
   {% endfor %}
 </div>
 {% endblock %}

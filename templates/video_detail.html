@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, chip, video_card with context %}
 
-{% block title %}{{ video.title }} - NoodleScraper{% endblock %}
+{% block title %}{{ video.title }} — NoodleScraper{% endblock %}
 
 {% block content %}
 <div class="page-wrap">
@@ -8,7 +9,7 @@
     <div class="player-frame">
       {% if video.source in ('studentki', 'porno365') %}
         <video
-          id="html5-player"
+          id="video-player"
           controls
           playsinline
           preload="metadata"
@@ -16,7 +17,12 @@
           src="{{ video.stream_url }}"
         ></video>
       {% else %}
-        <iframe src="{{ video.player_url }}" allow="autoplay; fullscreen" allowfullscreen></iframe>
+        <iframe
+          src="{{ video.player_url }}"
+          title="{{ video.title }} video player"
+          allow="autoplay; fullscreen"
+          allowfullscreen
+        ></iframe>
       {% endif %}
     </div>
 
@@ -37,12 +43,14 @@
       </div>
 
       {% if video.source == 'porno365' and video.sources|length > 1 %}
-        <div class="sources-row">
+        <div class="quality-bar" role="group" aria-label="Video quality">
+          <span class="quality-bar-label">Quality</span>
           {% for src in video.sources %}
             <button
               type="button"
-              class="pill quality-switch {{ 'active' if loop.first else '' }}"
+              class="pill quality-switch{{ ' active' if loop.first else '' }}"
               data-src="{{ src.file }}"
+              aria-pressed="{{ 'true' if loop.first else 'false' }}"
             >
               {{ src.label }}
             </button>
@@ -55,8 +63,8 @@
       {% endif %}
 
       {% if video.timecodes %}
-        <div class="sources-box">
-          <span class="sources-title">Timecodes (click to jump)</span>
+        <section class="sources-box" aria-labelledby="sec-timecodes">
+          <h2 id="sec-timecodes" class="sources-title">Timecodes</h2>
           <div class="tags-row">
             {% for tc in video.timecodes %}
               <button type="button" class="timecode-btn" data-time="{{ tc.seconds }}">
@@ -65,55 +73,61 @@
               </button>
             {% endfor %}
           </div>
-        </div>
+        </section>
       {% endif %}
 
       {% if video.actors %}
-        <div class="sources-box">
-          <span class="sources-title">Models &amp; Studios</span>
+        <section class="sources-box" aria-labelledby="sec-actors">
+          <h2 id="sec-actors" class="sources-title">Models &amp; studios</h2>
           <div class="tags-row">
             {% for act in video.actors %}
-              <a class="chip" href="{{ url_for_with_params(request, 'browse', source=video.source, path=act.path) }}">
-                <i data-lucide="user"></i>{{ act.name }}
-              </a>
+              {{ chip(
+                url_for_with_params(request, 'browse', source=video.source, path=act.path),
+                act.name,
+                icon_name='user'
+              ) }}
             {% endfor %}
           </div>
-        </div>
+        </section>
       {% endif %}
 
       {% if video.categories %}
-        <div class="tags-row">
+        <div class="tags-row" role="group" aria-label="Categories">
           {% for cat in video.categories %}
-            <a class="chip" href="{{ url_for_with_params(request, 'browse', source=video.source, path=cat.path) }}">
-              <i data-lucide="folder"></i>{{ cat.name }}
-            </a>
+            {{ chip(
+              url_for_with_params(request, 'browse', source=video.source, path=cat.path),
+              cat.name,
+              icon_name='folder'
+            ) }}
           {% endfor %}
         </div>
       {% endif %}
 
       {% if video.source in ('studentki', 'porno365') and video.tag_links %}
-        <div class="tags-row">
+        <div class="tags-row" role="group" aria-label="Tags">
           {% for t in video.tag_links[:18] %}
-            <a class="chip" href="{{ url_for_with_params(request, 'browse', source=video.source, path=t.path) }}">{{ t.name }}</a>
+            {{ chip(url_for_with_params(request, 'browse', source=video.source, path=t.path), t.name) }}
           {% endfor %}
         </div>
       {% elif video.tags %}
-        <div class="tags-row">
+        <div class="tags-row" role="group" aria-label="Tags">
           {% for tag in video.tags[:12] %}
-            <a class="chip" href="{{ url_for_with_params(request, 'search', q=tag, source=video.source) }}">{{ tag }}</a>
+            {{ chip(url_for_with_params(request, 'search', q=tag, source=video.source), tag) }}
           {% endfor %}
         </div>
       {% endif %}
 
-      <div class="sources-box">
-        <span class="sources-title">Download or watch direct links</span>
+      <section class="sources-box" aria-labelledby="sec-direct-links">
+        <h2 id="sec-direct-links" class="sources-title">Direct links</h2>
         <div class="sources-row">
           {% if video.source in ('studentki', 'porno365') %}
             {% for source in video.sources %}
               <a class="pill" href="{{ source.download_file or source.file }}">
-                <i data-lucide="download"></i>
+                {{ icon('download') }}
                 <span>{{ source.label }}</span>
               </a>
+            {% else %}
+              <span class="detail-desc">No direct links found for this video.</span>
             {% endfor %}
           {% else %}
             {% for source in video.sources %}
@@ -121,46 +135,32 @@
                 class="pill"
                 href="{{ source.file }}"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 download="{{ video.file_name }}_{{ source.label }}p.mp4"
               >
-                <i data-lucide="download"></i>
+                {{ icon('download') }}
                 <span>{{ source.label }}p</span>
+                <span class="sr-only"> (opens in new tab)</span>
               </a>
             {% else %}
-              <span class="sources-title">No direct links found for this video.</span>
+              <span class="detail-desc">No direct links found for this video.</span>
             {% endfor %}
           {% endif %}
         </div>
-      </div>
+      </section>
     </div>
 
     {% if video.related %}
-      <div class="sec-head" style="margin-top: 12px;">
-        <h2><i data-lucide="sparkles"></i>Related Videos</h2>
-      </div>
-      <div class="grid">
-        {% for rel in video.related %}
-          <a href="{{ url_for('video_detail_source', source=video.source, video_id=rel.id) }}" class="card">
-            <div class="thumb">
-              {% if rel.image %}
-                <img src="{{ rel.image }}" alt="{{ rel.title }}" loading="lazy" />
-              {% else %}
-                <div class="thumb-empty">No Preview</div>
-              {% endif %}
-              <span class="src-badge {{ video.source }}">{{ 'Porno365' if video.source == 'porno365' else 'Studentki' }}</span>
-              {% if rel.views %}<span class="views-pill">{{ rel.views }}</span>{% endif %}
-              {% if rel.duration_text %}<span class="dur">{{ rel.duration_text }}</span>{% endif %}
-            </div>
-            <div class="meta">
-              <div class="ch-ico">{{ 'P' if video.source == 'porno365' else 'S' }}</div>
-              <div class="info">
-                <h3>{{ rel.title }}</h3>
-              </div>
-            </div>
-          </a>
-        {% endfor %}
-      </div>
+      <section class="section-block" aria-labelledby="sec-related">
+        <div class="sec-head">
+          <h2 id="sec-related">{{ icon('sparkles') }}Related videos</h2>
+        </div>
+        <div class="grid">
+          {% for rel in video.related %}
+            {{ video_card(rel, source=video.source, heading_level='h3') }}
+          {% endfor %}
+        </div>
+      </section>
     {% endif %}
   </div>
 </div>

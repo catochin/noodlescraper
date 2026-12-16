@@ -1,152 +1,383 @@
+{% from "_macros.html" import icon, status_dot with context %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{% block title %}NoodleScraper{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}?v=6" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}?v=8" />
   {% block head %}{% endblock %}
 </head>
 <body>
 {% set current_q = request.query_params.get('q', '') %}
 {% set current_source = active_source if active_source is defined else request.query_params.get('source', 'all') %}
-{% set badges = mirror_badges() %}
-{% set s_badge = badges.studentki %}
-{% set p_badge = badges.porno365 %}
+{% set badges = mirror_badges() if mirror_badges is callable else (mirror_badges or {}) %}
+{% set s_badge = badges.get('studentki', {}) %}
+{% set p_badge = badges.get('porno365', {}) %}
+{% set total_alive = (s_badge.get('alive', 0) or 0) + (p_badge.get('alive', 0) or 0) %}
+{% set total_mirrors = (s_badge.get('total', 0) or 0) + (p_badge.get('total', 0) or 0) %}
+{% set any_failover = s_badge.get('failover_active') or p_badge.get('failover_active') %}
+{% set any_manual = s_badge.get('selection_mode') == 'manual' or p_badge.get('selection_mode') == 'manual' %}
+{% set has_multi = any_multiple_mirrors if any_multiple_mirrors is defined else (s_badge.get('has_multiple_mirrors') or p_badge.get('has_multiple_mirrors')) %}
+{% if (s_badge.get('alive', 0) or 0) > 0 and (p_badge.get('alive', 0) or 0) > 0 and not any_failover %}
+  {% set hdr_dot = 'live' %}
+{% elif total_alive > 0 %}
+  {% set hdr_dot = 'warn' %}
+{% else %}
+  {% set hdr_dot = 'dead' %}
+{% endif %}
+
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
 <header>
-  <button id="menu-toggle" class="menu-btn" type="button" aria-label="Toggle menu">
-    <i data-lucide="menu"></i>
+  <button
+    id="menu-toggle"
+    class="menu-btn"
+    type="button"
+    aria-expanded="false"
+    aria-controls="sidebar"
+    aria-label="Toggle navigation"
+  >
+    {{ icon('menu') }}
   </button>
 
   <a class="logo" href="{{ url_for('index') }}" aria-label="NoodleScraper home">
-    <span class="spark">&#10022;</span><span class="mark">N</span>
-    <span class="word"><span class="r">Noodle</span>Scraper</span>
+    <span class="logo-mark" aria-hidden="true">N</span>
+    <span class="logo-word"><span class="logo-accent">Noodle</span>Scraper</span>
   </a>
 
-  <form class="top-search" action="{{ url_for('search') }}" method="get">
-    <i data-lucide="search"></i>
-    <input
-      id="top-search-input"
-      type="search"
-      name="q"
-      placeholder="Search videos..."
-      value="{{ current_q }}"
-      autocomplete="off"
-    />
-    <select id="top-source-select" name="source" class="source-select" aria-label="Video source">
-      <option value="all" {{ 'selected' if current_source == 'all' else '' }}>All</option>
-      <option value="noodle" {{ 'selected' if current_source == 'noodle' else '' }}>Noodle</option>
-      <option value="studentki" {{ 'selected' if current_source == 'studentki' else '' }}>Studentki</option>
-      <option value="porno365" {{ 'selected' if current_source == 'porno365' else '' }}>Porno365</option>
-    </select>
-    <span class="kbd">Ctrl <b>K</b></span>
-  </form>
+  <search>
+    <form class="top-search" action="{{ url_for('search') }}" method="get">
+      {{ icon('search') }}
+      <label for="top-search-input" class="sr-only">Search videos</label>
+      <input
+        id="top-search-input"
+        type="search"
+        name="q"
+        placeholder="Search videos…"
+        value="{{ current_q }}"
+        autocomplete="off"
+        aria-keyshortcuts="Control+K Meta+K"
+      />
+      <select id="top-source-select" name="source" class="source-select" aria-label="Search source">
+        <option value="all" {{ 'selected' if current_source == 'all' else '' }}>All</option>
+        <option value="noodle" {{ 'selected' if current_source == 'noodle' else '' }}>Noodle</option>
+        <option value="studentki" {{ 'selected' if current_source == 'studentki' else '' }}>Studentki</option>
+        <option value="porno365" {{ 'selected' if current_source == 'porno365' else '' }}>Porno365</option>
+      </select>
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+      <kbd class="kbd" id="search-shortcut-kbd" aria-hidden="true">Ctrl K</kbd>
+    </form>
+  </search>
 
   <div class="hdr-right">
-    <a class="pill" href="{{ url_for('mirrors_page') }}" title="Active mirrors status">
-      <span class="{{ 'dot-live' if (s_badge.alive > 0 and p_badge.alive > 0) else 'dot-dead' }}"></span>
-      <span>Mirrors ({{ s_badge.alive + p_badge.alive }}/{{ s_badge.total + p_badge.total }})</span>
-    </a>
-    <a class="pill" href="/docs" target="_blank" rel="noopener">
-      <i data-lucide="code-2"></i>
+    {% if has_multi %}
+      <div class="mirror-switcher">
+        <button
+          type="button"
+          class="pill mirror-switcher-btn"
+          id="mirror-switcher-btn"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="mirror-switcher-popover"
+        >
+          {{ status_dot(hdr_dot) }}
+          <span data-mirror-summary>Mirrors ({{ total_alive }}/{{ total_mirrors }})</span>
+          {% if any_manual %}
+            {{ icon('pin') }}
+            <span class="sr-only">Manual mirror pinned</span>
+          {% endif %}
+          {{ icon('chevron-down', 'mirror-switcher-chevron') }}
+        </button>
+
+        <div id="mirror-popover-backdrop" class="mirror-popover-backdrop" aria-hidden="true"></div>
+
+        <div
+          id="mirror-switcher-popover"
+          class="mirror-popover"
+          role="dialog"
+          aria-label="Switch active mirrors"
+          hidden
+        >
+          <div class="mirror-popover-head">
+            <span class="mirror-popover-title">Active mirrors</span>
+            <button
+              type="button"
+              class="mirror-popover-close"
+              id="mirror-popover-close"
+              aria-label="Close mirror switcher"
+            >
+              {{ icon('x') }}
+            </button>
+          </div>
+
+          <div class="mirror-popover-body">
+            {% for src_key, badge in [('studentki', s_badge), ('porno365', p_badge)] %}
+              {% if badge.get('has_multiple_mirrors') %}
+                {% set ns = namespace(has_alive_pinned=false) %}
+                {% for m in badge.get('mirrors', []) %}
+                  {% if badge.get('selection_mode') == 'manual' and m.alive and (m.is_selected or m.origin == badge.get('selected_url')) %}
+                    {% set ns.has_alive_pinned = true %}
+                  {% endif %}
+                {% endfor %}
+                {% set auto_checked = badge.get('selection_mode') == 'auto' %}
+                {% set auto_tab = '0' if (auto_checked or not ns.has_alive_pinned) else '-1' %}
+                <div class="mirror-group" data-mirror-group="{{ src_key }}" data-mirror-alive="{{ badge.get('alive', 0) }}" data-mirror-total="{{ badge.get('total', 0) }}">
+                  <div class="mirror-group-head">
+                    <span class="mirror-group-title">{{ badge.get('site', src_key) }}</span>
+                    <span class="mirror-group-meta">{{ badge.get('alive', 0) }}/{{ badge.get('total', 0) }} alive</span>
+                  </div>
+                  <div class="mirror-group-list" role="radiogroup" aria-label="{{ badge.get('site', src_key) }} mirror">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked="{{ 'true' if auto_checked else 'false' }}"
+                      tabindex="{{ auto_tab }}"
+                      class="mirror-option{{ ' is-active' if auto_checked else '' }}"
+                      data-auto-source="{{ src_key }}"
+                    >
+                      <span class="mirror-option-main">
+                        <span class="btn-spinner" aria-hidden="true"></span>
+                        {{ icon('zap') }}
+                        <span class="mirror-option-domain">Auto (fastest)</span>
+                      </span>
+                      <span class="mirror-option-meta">
+                        {% if auto_checked %}
+                          <span class="mirror-badge auto">Active</span>
+                        {% endif %}
+                      </span>
+                    </button>
+
+                    {% for m in badge.get('mirrors', []) %}
+                      {% set is_pinned = badge.get('selection_mode') == 'manual' and (m.is_selected or m.origin == badge.get('selected_url')) %}
+                      {% set is_active = m.is_active or m.origin == badge.get('active_url') %}
+                      {% set opt_tab = '0' if (is_pinned and m.alive) else '-1' %}
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked="{{ 'true' if is_pinned else 'false' }}"
+                        tabindex="{{ opt_tab }}"
+                        class="mirror-option{{ ' is-active' if is_active and m.alive else '' }}{{ ' is-pinned' if is_pinned else '' }}{{ ' is-dead' if not m.alive else '' }}"
+                        data-select-source="{{ src_key }}"
+                        data-select-url="{{ m.origin }}"
+                        {% if not m.alive %}aria-disabled="true"{% endif %}
+                      >
+                        <span class="mirror-option-main">
+                          <span class="btn-spinner" aria-hidden="true"></span>
+                          {{ status_dot('live' if m.alive else 'dead') }}
+                          <span class="mirror-option-domain">{{ m.domain }}</span>
+                        </span>
+                        <span class="mirror-option-meta">
+                          {% if m.alive and m.latency_ms is not none %}
+                            <span class="mirror-option-latency">{{ m.latency_ms|round|int }} ms</span>
+                          {% endif %}
+                          {% if is_pinned %}
+                            <span class="mirror-badge pinned">Pinned</span>
+                          {% elif is_active and m.alive %}
+                            <span class="mirror-badge online">Active</span>
+                          {% elif not m.alive %}
+                            <span class="mirror-badge offline">{{ m.error or 'Unavailable' }}</span>
+                          {% endif %}
+                        </span>
+                      </button>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+
+          <div class="mirror-popover-foot">
+            <button type="button" class="btn btn-secondary btn-sm" data-refresh-mirrors>
+              <span class="btn-spinner" aria-hidden="true"></span>
+              {{ icon('refresh-cw') }}
+              <span data-btn-label>Re-scan</span>
+            </button>
+            <a href="{{ url_for('mirrors_page') }}">Manage all mirrors &rarr;</a>
+          </div>
+        </div>
+      </div>
+    {% else %}
+      <a class="pill" href="{{ url_for('mirrors_page') }}">
+        {{ status_dot(hdr_dot) }}
+        <span>Mirrors ({{ total_alive }}/{{ total_mirrors }})</span>
+      </a>
+    {% endif %}
+
+    <a class="pill" href="/docs" target="_blank" rel="noopener noreferrer">
+      {{ icon('code-2') }}
       <span>API</span>
+      <span class="sr-only"> (opens in new tab)</span>
     </a>
   </div>
 </header>
 
-<div id="sidebar-backdrop" class="backdrop"></div>
+<div id="sidebar-backdrop" class="backdrop" aria-hidden="true"></div>
 
 <div class="app">
-  <aside id="sidebar">
-    <nav class="nav">
-      <a class="{{ 'active' if request.url.path == '/' else '' }}" href="{{ url_for('index') }}">
-        <i data-lucide="house"></i>Home
+  <aside id="sidebar" aria-label="Sidebar navigation">
+    <nav class="nav" aria-labelledby="nav-primary-label">
+      <h2 id="nav-primary-label" class="sr-only">Primary navigation</h2>
+      <a
+        class="{{ 'active' if request.url.path == '/' else '' }}"
+        href="{{ url_for('index') }}"
+        {% if request.url.path == '/' %}aria-current="page"{% endif %}
+      >
+        {{ icon('house') }}Home
       </a>
-      <a class="{{ 'active' if current_q == 'trending' else '' }}" href="{{ url_for_with_params(request, 'search', q='trending', source=current_source) }}">
-        <i data-lucide="flame"></i>Trending
+      <a
+        class="{{ 'active' if current_q == 'trending' else '' }}"
+        href="{{ url_for_with_params(request, 'search', q='trending', source=current_source) }}"
+        {% if current_q == 'trending' %}aria-current="page"{% endif %}
+      >
+        {{ icon('flame') }}Trending
       </a>
-      <a class="{{ 'active' if current_q == 'popular' else '' }}" href="{{ url_for_with_params(request, 'search', q='popular', source=current_source) }}">
-        <i data-lucide="compass"></i>Popular
+      <a
+        class="{{ 'active' if current_q == 'popular' else '' }}"
+        href="{{ url_for_with_params(request, 'search', q='popular', source=current_source) }}"
+        {% if current_q == 'popular' %}aria-current="page"{% endif %}
+      >
+        {{ icon('compass') }}Popular
       </a>
-      <a class="{{ 'active' if current_q == 'new' else '' }}" href="{{ url_for_with_params(request, 'search', q='new', source=current_source) }}">
-        <i data-lucide="sparkles"></i>Latest
-      </a>
-    </nav>
-
-    <div class="sep"></div>
-    <div class="label">NOODLE QUICK</div>
-    <nav class="nav lib">
-      <a class="{{ 'active' if current_q == '4k' and current_source == 'noodle' else '' }}" href="{{ url_for_with_params(request, 'search', q='4k', source='noodle') }}">
-        <i data-lucide="monitor"></i>4K UHD
-      </a>
-      <a class="{{ 'active' if current_q == 'hd' and current_source == 'noodle' else '' }}" href="{{ url_for_with_params(request, 'search', q='hd', source='noodle') }}">
-        <i data-lucide="tv-minimal-play"></i>HD Videos
-      </a>
-      <a class="{{ 'active' if current_q == 'pov' and current_source == 'noodle' else '' }}" href="{{ url_for_with_params(request, 'search', q='pov', source='noodle') }}">
-        <i data-lucide="video"></i>POV
-      </a>
-    </nav>
-
-    <div class="sep"></div>
-    <div class="label">SEX-STUDENTKI</div>
-    <nav class="nav lib">
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source', 'studentki') == 'studentki' and request.query_params.get('path') == '/videos/feed' else '' }}" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos/feed') }}">
-        <i data-lucide="zap"></i>Подборка
-      </a>
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source', 'studentki') == 'studentki' and request.query_params.get('path') == '/hq-porn' else '' }}" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/hq-porn') }}">
-        <i data-lucide="star"></i>Красивый секс
-      </a>
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source', 'studentki') == 'studentki' and request.query_params.get('path') == '/rus' else '' }}" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/rus') }}">
-        <i data-lucide="clapperboard"></i>Русское
-      </a>
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source', 'studentki') == 'studentki' and request.query_params.get('path') == '/anal' else '' }}" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/anal') }}">
-        <i data-lucide="flame"></i>Анал
+      <a
+        class="{{ 'active' if current_q == 'new' else '' }}"
+        href="{{ url_for_with_params(request, 'search', q='new', source=current_source) }}"
+        {% if current_q == 'new' %}aria-current="page"{% endif %}
+      >
+        {{ icon('sparkles') }}Latest
       </a>
     </nav>
 
-    <div class="sep"></div>
-    <div class="label">PORNO365</div>
-    <nav class="nav lib">
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source') == 'porno365' and request.query_params.get('path') == '/' else '' }}" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/') }}">
-        <i data-lucide="play"></i>Новые видео
+    <div class="sep" aria-hidden="true"></div>
+    <nav class="nav lib" aria-labelledby="nav-noodle-label">
+      <h2 id="nav-noodle-label" class="label">Noodle quick</h2>
+      <a
+        class="{{ 'active' if current_q == '4k' and current_source == 'noodle' else '' }}"
+        href="{{ url_for_with_params(request, 'search', q='4k', source='noodle') }}"
+        {% if current_q == '4k' and current_source == 'noodle' %}aria-current="page"{% endif %}
+      >
+        {{ icon('monitor') }}4K UHD
       </a>
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source') == 'porno365' and request.query_params.get('path') == '/russkoe' else '' }}" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/russkoe') }}">
-        <i data-lucide="clapperboard"></i>Русское
+      <a
+        class="{{ 'active' if current_q == 'hd' and current_source == 'noodle' else '' }}"
+        href="{{ url_for_with_params(request, 'search', q='hd', source='noodle') }}"
+        {% if current_q == 'hd' and current_source == 'noodle' %}aria-current="page"{% endif %}
+      >
+        {{ icon('tv-minimal-play') }}HD videos
       </a>
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source') == 'porno365' and request.query_params.get('path') == '/asian' else '' }}" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/asian') }}">
-        <i data-lucide="sparkles"></i>Азиатки
-      </a>
-      <a class="{{ 'active' if request.url.path == '/browse' and request.query_params.get('source') == 'porno365' and request.query_params.get('path') == '/models' else '' }}" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/models') }}">
-        <i data-lucide="users"></i>Модели
+      <a
+        class="{{ 'active' if current_q == 'pov' and current_source == 'noodle' else '' }}"
+        href="{{ url_for_with_params(request, 'search', q='pov', source='noodle') }}"
+        {% if current_q == 'pov' and current_source == 'noodle' %}aria-current="page"{% endif %}
+      >
+        {{ icon('video') }}POV
       </a>
     </nav>
 
-    <div class="sep"></div>
-    <div class="label">SYSTEM</div>
-    <nav class="nav lib">
-      <a class="{{ 'active' if request.url.path == '/mirrors' else '' }}" href="{{ url_for('mirrors_page') }}">
-        <i data-lucide="globe"></i>Mirrors ({{ s_badge.alive + p_badge.alive }}/{{ s_badge.total + p_badge.total }})
+    <div class="sep" aria-hidden="true"></div>
+    <nav class="nav lib" aria-labelledby="nav-studentki-label">
+      <h2 id="nav-studentki-label" class="label">Sex-Studentki</h2>
+      {% set is_s_browse = request.url.path == '/browse' and request.query_params.get('source', 'studentki') == 'studentki' %}
+      <a
+        class="{{ 'active' if is_s_browse and request.query_params.get('path') == '/videos/feed' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos/feed') }}"
+        {% if is_s_browse and request.query_params.get('path') == '/videos/feed' %}aria-current="page"{% endif %}
+      >
+        {{ icon('zap') }}Подборка
       </a>
-      <a href="/docs" target="_blank" rel="noopener">
-        <i data-lucide="braces"></i>API Docs
+      <a
+        class="{{ 'active' if is_s_browse and request.query_params.get('path') == '/hq-porn' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='studentki', path='/hq-porn') }}"
+        {% if is_s_browse and request.query_params.get('path') == '/hq-porn' %}aria-current="page"{% endif %}
+      >
+        {{ icon('star') }}Красивый секс
       </a>
-      <a href="/health" target="_blank" rel="noopener">
-        <i data-lucide="activity"></i>Health
+      <a
+        class="{{ 'active' if is_s_browse and request.query_params.get('path') == '/rus' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='studentki', path='/rus') }}"
+        {% if is_s_browse and request.query_params.get('path') == '/rus' %}aria-current="page"{% endif %}
+      >
+        {{ icon('clapperboard') }}Русское
+      </a>
+      <a
+        class="{{ 'active' if is_s_browse and request.query_params.get('path') == '/anal' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='studentki', path='/anal') }}"
+        {% if is_s_browse and request.query_params.get('path') == '/anal' %}aria-current="page"{% endif %}
+      >
+        {{ icon('flame') }}Анал
+      </a>
+    </nav>
+
+    <div class="sep" aria-hidden="true"></div>
+    <nav class="nav lib" aria-labelledby="nav-porno365-label">
+      <h2 id="nav-porno365-label" class="label">Porno365</h2>
+      {% set is_p_browse = request.url.path == '/browse' and request.query_params.get('source') == 'porno365' %}
+      <a
+        class="{{ 'active' if is_p_browse and request.query_params.get('path', '/') == '/' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='porno365', path='/') }}"
+        {% if is_p_browse and request.query_params.get('path', '/') == '/' %}aria-current="page"{% endif %}
+      >
+        {{ icon('play') }}Новые видео
+      </a>
+      <a
+        class="{{ 'active' if is_p_browse and request.query_params.get('path') == '/russkoe' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='porno365', path='/russkoe') }}"
+        {% if is_p_browse and request.query_params.get('path') == '/russkoe' %}aria-current="page"{% endif %}
+      >
+        {{ icon('clapperboard') }}Русское
+      </a>
+      <a
+        class="{{ 'active' if is_p_browse and request.query_params.get('path') == '/asian' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='porno365', path='/asian') }}"
+        {% if is_p_browse and request.query_params.get('path') == '/asian' %}aria-current="page"{% endif %}
+      >
+        {{ icon('sparkles') }}Азиатки
+      </a>
+      <a
+        class="{{ 'active' if is_p_browse and request.query_params.get('path') == '/models' else '' }}"
+        href="{{ url_for_with_params(request, 'browse', source='porno365', path='/models') }}"
+        {% if is_p_browse and request.query_params.get('path') == '/models' %}aria-current="page"{% endif %}
+      >
+        {{ icon('users') }}Модели
+      </a>
+    </nav>
+
+    <div class="sep" aria-hidden="true"></div>
+    <nav class="nav lib" aria-labelledby="nav-system-label">
+      <h2 id="nav-system-label" class="label">System</h2>
+      <a
+        class="{{ 'active' if request.url.path == '/mirrors' else '' }}"
+        href="{{ url_for('mirrors_page') }}"
+        {% if request.url.path == '/mirrors' %}aria-current="page"{% endif %}
+      >
+        {{ icon('globe') }}Mirrors ({{ total_alive }}/{{ total_mirrors }})
+      </a>
+      <a href="/docs" target="_blank" rel="noopener noreferrer">
+        {{ icon('braces') }}API docs<span class="sr-only"> (opens in new tab)</span>
+      </a>
+      <a href="/health" target="_blank" rel="noopener noreferrer">
+        {{ icon('activity') }}Health<span class="sr-only"> (opens in new tab)</span>
       </a>
     </nav>
   </aside>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     {% block content %}{% endblock %}
-    <footer>
-      <span>NoodleScraper &times; Sex-Studentki &times; Porno365</span>
-      <span>&copy; {{ now().year }}</span>
-    </footer>
   </main>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
-<script src="{{ url_for('static', path='/js/main.js') }}?v=6"></script>
+<footer>
+  <span>NoodleScraper &times; Sex-Studentki &times; Porno365</span>
+  <span>&copy; {{ now().year }}</span>
+</footer>
+
+<div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+<script src="{{ url_for('static', path='/js/main.js') }}?v=8" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

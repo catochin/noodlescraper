@@ -1,153 +1,105 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, chip, video_card with context %}
 
 {% block title %}NoodleScraper{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <div class="arc" aria-hidden="true">
-    <span class="rune" style="top:60px;left:120px">&#5833;</span>
-    <span class="rune" style="top:120px;left:60px">&#5839;</span>
-    <span class="rune" style="top:200px;left:28px">&#5835;</span>
-    <span class="rune" style="top:290px;left:14px">&#5850;</span>
-    <span class="rune" style="top:60px;right:120px">&#5841;</span>
-    <span class="rune" style="top:120px;right:60px">&#5833;</span>
-    <span class="rune" style="top:200px;right:28px">&#5839;</span>
-    <span class="rune" style="top:290px;right:14px">&#5835;</span>
-    <span class="rune" style="top:14px;left:210px">&#5850;</span>
-    <span class="rune" style="top:14px;right:210px">&#5841;</span>
-  </div>
+<section class="hero" aria-labelledby="hero-heading">
+  <h1 id="hero-heading"><span class="logo-accent">Noodle</span>Scraper</h1>
+  <p>Unified search and playback across NoodleMagazine, Sex-Studentki, and Porno365 with live mirror discovery, latency ranking, and proxied HTML5 streaming.</p>
 
-  <div class="big-n" aria-hidden="true">N</div>
-  <h1><span class="r">Noodle</span>Scraper</h1>
-  <p>Triple-engine aggregator: NoodleMagazine + Sex-Studentki + Porno365 with automatic Bing mirror discovery, SSL/redirect resolution, latency ranking, and proxied HTML5 playback.</p>
+  <fieldset class="source-tabs">
+    <legend class="sr-only">Video source</legend>
+    <label class="source-tab">
+      <input type="radio" name="source" value="all" form="hero-search-form" class="sr-only" {{ 'checked' if active_source == 'all' else '' }} />
+      <span class="source-tab-label">{{ icon('layers') }}All sources</span>
+    </label>
+    <label class="source-tab">
+      <input type="radio" name="source" value="noodle" form="hero-search-form" class="sr-only" {{ 'checked' if active_source == 'noodle' else '' }} />
+      <span class="source-tab-label">{{ icon('film') }}NoodleMagazine</span>
+    </label>
+    <label class="source-tab">
+      <input type="radio" name="source" value="studentki" form="hero-search-form" class="sr-only" {{ 'checked' if active_source == 'studentki' else '' }} />
+      <span class="source-tab-label">{{ icon('flame') }}Sex-Studentki</span>
+    </label>
+    <label class="source-tab">
+      <input type="radio" name="source" value="porno365" form="hero-search-form" class="sr-only" {{ 'checked' if active_source == 'porno365' else '' }} />
+      <span class="source-tab-label">{{ icon('tv') }}Porno365</span>
+    </label>
+  </fieldset>
 
-  <div class="source-tabs" role="tablist" aria-label="Source selector">
-    <button type="button" class="source-tab {{ 'active' if active_source == 'all' else '' }}" data-source="all">
-      <i data-lucide="layers"></i>All Sources
-    </button>
-    <button type="button" class="source-tab {{ 'active' if active_source == 'noodle' else '' }}" data-source="noodle">
-      <i data-lucide="film"></i>NoodleMagazine
-    </button>
-    <button type="button" class="source-tab {{ 'active' if active_source == 'studentki' else '' }}" data-source="studentki">
-      <i data-lucide="flame"></i>Sex-Studentki
-    </button>
-    <button type="button" class="source-tab {{ 'active' if active_source == 'porno365' else '' }}" data-source="porno365">
-      <i data-lucide="tv"></i>Porno365
-    </button>
-  </div>
-
-  <form class="hero-search" action="{{ url_for('search') }}" method="get">
-    <i data-lucide="search"></i>
-    <input type="hidden" id="hero-source-input" name="source" value="{{ active_source }}" />
+  <form id="hero-search-form" class="hero-search" action="{{ url_for('search') }}" method="get">
+    {{ icon('search') }}
+    <label for="hero-search-input" class="sr-only">Search for videos or models</label>
     <input
       id="hero-search-input"
       type="search"
       name="q"
-      placeholder="Search for videos or models..."
-      aria-label="Search for videos"
+      placeholder="Search for videos or models…"
       autocomplete="off"
-      autofocus
     />
-    <button class="btn-red" type="submit">Search</button>
+    <button type="submit" class="btn btn-primary">Search</button>
   </form>
 
   <div class="chips">
-    <a class="chip" href="{{ url_for_with_params(request, 'search', q='trending', source=active_source) }}">
-      <i data-lucide="flame" class="fire"></i>Trending
-    </a>
-    <a class="chip" href="{{ url_for_with_params(request, 'search', q='4k', source='noodle') }}">
-      <i data-lucide="monitor"></i>4K (Noodle)
-    </a>
-    <a class="chip" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/rus') }}">
-      <i data-lucide="clapperboard"></i>Русское (Studentki)
-    </a>
-    <a class="chip" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/models') }}">
-      <i data-lucide="users"></i>Модели (Porno365)
-    </a>
+    {{ chip(url_for_with_params(request, 'search', q='trending', source=active_source), 'Trending', icon_name='flame') }}
+    {{ chip(url_for_with_params(request, 'search', q='4k', source='noodle'), '4K (Noodle)', icon_name='monitor') }}
+    {{ chip(url_for_with_params(request, 'browse', source='studentki', path='/rus'), 'Русское (Studentki)', icon_name='clapperboard') }}
+    {{ chip(url_for_with_params(request, 'browse', source='porno365', path='/models'), 'Модели (Porno365)', icon_name='users') }}
   </div>
 </section>
 
 <div class="page-wrap">
   {% if categories %}
-    <div class="sec-head">
-      <h2><i data-lucide="grid-2x2"></i>Sex-Studentki Categories</h2>
-      <a class="page-badge" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos') }}">Browse All &rarr;</a>
-    </div>
-    <div class="cat-grid">
-      {% for cat in categories[:8] %}
-        <a class="cat-card" href="{{ url_for_with_params(request, 'browse', source='studentki', path=cat.path) }}">
-          {% if cat.image %}
-            <img src="{{ cat.image }}" alt="{{ cat.name }}" loading="lazy" />
-          {% endif %}
-          <div class="cat-overlay">
-            <span class="cat-name">{{ cat.name }}</span>
-            {% if cat.count %}
-              <span class="cat-cnt">{{ cat.count }}</span>
+    <section class="section-block" aria-labelledby="sec-categories">
+      <div class="sec-head">
+        <h2 id="sec-categories">{{ icon('grid-2x2') }}Sex-Studentki categories</h2>
+        <a class="page-badge" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos') }}">Browse all &rarr;</a>
+      </div>
+      <div class="cat-grid">
+        {% for cat in categories[:8] %}
+          <a class="cat-card" href="{{ url_for_with_params(request, 'browse', source='studentki', path=cat.path) }}">
+            {% if cat.image %}
+              <img src="{{ cat.image }}" alt="" loading="lazy" />
             {% endif %}
-          </div>
-        </a>
-      {% endfor %}
-    </div>
+            <div class="cat-overlay">
+              <span class="cat-name">{{ cat.name }}</span>
+              {% if cat.count %}
+                <span class="cat-cnt">{{ cat.count }}</span>
+              {% endif %}
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
   {% endif %}
 
   {% if studentki_latest %}
-    <div class="sec-head">
-      <h2><i data-lucide="clock"></i>Latest on Sex-Studentki</h2>
-      <a class="page-badge" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos') }}">More &rarr;</a>
-    </div>
-    <div class="grid" style="margin-bottom: 36px;">
-      {% for video in studentki_latest %}
-        <a href="{{ url_for('video_detail_source', source='studentki', video_id=video.id) }}" class="card">
-          <div class="thumb">
-            {% if video.image %}
-              <img src="{{ video.image }}" alt="{{ video.title }}" loading="lazy" />
-            {% else %}
-              <div class="thumb-empty">No Preview</div>
-            {% endif %}
-            <span class="src-badge studentki">Studentki</span>
-            {% if video.views %}<span class="views-pill">{{ video.views }}</span>{% endif %}
-            {% if video.duration_text %}<span class="dur">{{ video.duration_text }}</span>{% endif %}
-          </div>
-          <div class="meta">
-            <div class="ch-ico">S</div>
-            <div class="info">
-              <h3>{{ video.title }}</h3>
-              {% if video.models %}<div class="sub-meta">{{ video.models | join(', ') }}</div>{% endif %}
-            </div>
-          </div>
-        </a>
-      {% endfor %}
-    </div>
+    <section class="section-block" aria-labelledby="sec-studentki-latest">
+      <div class="sec-head">
+        <h2 id="sec-studentki-latest">{{ icon('clock') }}Latest on Sex-Studentki</h2>
+        <a class="page-badge" href="{{ url_for_with_params(request, 'browse', source='studentki', path='/videos') }}">More &rarr;</a>
+      </div>
+      <div class="grid">
+        {% for video in studentki_latest %}
+          {{ video_card(video, source='studentki', heading_level='h3') }}
+        {% endfor %}
+      </div>
+    </section>
   {% endif %}
 
   {% if porno365_latest %}
-    <div class="sec-head">
-      <h2><i data-lucide="tv"></i>Latest on Porno365</h2>
-      <a class="page-badge" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/') }}">More &rarr;</a>
-    </div>
-    <div class="grid">
-      {% for video in porno365_latest %}
-        <a href="{{ url_for('video_detail_source', source='porno365', video_id=video.id) }}" class="card">
-          <div class="thumb">
-            {% if video.image %}
-              <img src="{{ video.image }}" alt="{{ video.title }}" loading="lazy" />
-            {% else %}
-              <div class="thumb-empty">No Preview</div>
-            {% endif %}
-            <span class="src-badge porno365">Porno365</span>
-            {% if video.views %}<span class="views-pill">{{ video.views }}</span>{% endif %}
-            {% if video.duration_text %}<span class="dur">{{ video.duration_text }}</span>{% endif %}
-          </div>
-          <div class="meta">
-            <div class="ch-ico">P</div>
-            <div class="info">
-              <h3>{{ video.title }}</h3>
-              {% if video.rating %}<div class="sub-meta">Rating: {{ video.rating }}</div>{% endif %}
-            </div>
-          </div>
-        </a>
-      {% endfor %}
-    </div>
+    <section class="section-block" aria-labelledby="sec-porno365-latest">
+      <div class="sec-head">
+        <h2 id="sec-porno365-latest">{{ icon('tv') }}Latest on Porno365</h2>
+        <a class="page-badge" href="{{ url_for_with_params(request, 'browse', source='porno365', path='/') }}">More &rarr;</a>
+      </div>
+      <div class="grid">
+        {% for video in porno365_latest %}
+          {{ video_card(video, source='porno365', heading_level='h3') }}
+        {% endfor %}
+      </div>
+    </section>
   {% endif %}
 </div>
 {% endblock %}
